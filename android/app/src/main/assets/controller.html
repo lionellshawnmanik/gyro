@@ -1,0 +1,589 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<!-- opened from an iPhone Home Screen icon: no Safari bars -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Freecam">
+<title>Freecam Viewfinder</title>
+<style>
+  :root {
+    --j: min(200px, 48vmin);    /* joystick size */
+  }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+    color: #fff;
+    font: 600 15px sans-serif;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* shared look of buttons and labels */
+  button, #st, #sbox {
+    position: fixed;
+    border: 0;
+    border-radius: 40px;
+    background: #0008;
+    color: #fff;
+    font: inherit;
+  }
+  button {
+    width: 64px;
+    height: 48px;
+  }
+
+  /* game picture and touchpad */
+  #view {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+  }
+  #pad {
+    position: fixed;
+    left: 220px;
+    right: 184px;
+    top: 72px;
+    bottom: 84px;
+    border: 2px dashed #fff6;
+    border-radius: 20px;
+    background: #fff1;
+  }
+
+  /* top row */
+  #gyro   { left: 12px; top: 12px; width: 110px; }
+  #center { left: 130px; top: 12px; width: 90px; }
+  #full   { left: 12px; top: 64px; width: 90px; height: 40px; }
+  #shake  { left: 110px; top: 64px; width: 90px; height: 40px; }
+  #st     { left: 230px; top: 12px; padding: 14px; }
+  #sbox   { right: 12px; top: 12px; padding: 8px 14px; border-radius: 20px; text-align: right; }
+  #sbox input { width: 86px; vertical-align: middle; }
+
+  /* left side: speed buttons and joystick */
+  #faster { left: 12px; bottom: calc(var(--j) + 28px); width: 88px; }
+  #slower { left: 108px; bottom: calc(var(--j) + 28px); width: 88px; }
+  #stick {
+    position: fixed;
+    left: 12px;
+    bottom: 16px;
+    width: var(--j);
+    height: var(--j);
+    border-radius: 50%;
+    background: #0008;
+    border: 2px solid #fff6;
+    box-sizing: border-box;
+  }
+  #knob {
+    position: absolute;
+    left: calc(50% - 32px);
+    top: calc(50% - 32px);
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: #fffc;
+    pointer-events: none;
+  }
+
+  /* right side: movement buttons, zoom slider, shutter */
+  #shift { right: 104px; bottom: 148px; }
+  #up    { right: 104px; bottom: 92px; }
+  #down  { right: 104px; bottom: 28px; }
+  #zoom {
+    position: fixed;
+    right: 28px;
+    bottom: 132px;
+    width: 48px;
+    height: min(180px, calc(100vh - 232px));
+    border-radius: 24px;
+    background: #0008;
+    border: 2px solid #fff6;
+  }
+  #zknob {
+    position: absolute;
+    left: 4px;
+    top: calc(50% - 20px);
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #fffc;
+    pointer-events: none;
+  }
+  #shot {
+    right: 16px;
+    bottom: 44px;
+    width: 72px;
+    height: 72px;
+    background: #fff;
+    border: 5px solid #999;
+  }
+
+  /* lens buttons under the touchpad */
+  #lens {
+    position: fixed;
+    left: 220px;
+    right: 184px;
+    bottom: 24px;
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+  #lens button {
+    position: static;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border-radius: 50%;
+    pointer-events: auto;
+  }
+  #lens button.on { background: #d9a400; color: #000; }
+
+  #free {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 3px;
+    text-align: center;
+    font-size: 11px;
+    text-shadow: 0 0 4px #000;
+    pointer-events: none;
+  }
+
+  #dolly { right: 88px; top: 100px; width: 92px; }
+
+  /* credits, shown when the page opens */
+  #credits {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #000e;
+    text-align: center;
+    line-height: 1.6;
+  }
+  #credits[hidden] { display: none; }
+  #warn { font-size: min(24px, 6vw); line-height: 1.3; color: #fc0; }
+
+  /* button that is switched on */
+  .on { background: #d9a400; }
+
+  @media (orientation: portrait) {
+    #view  { object-fit: cover; }
+    #full  { top: 130px; }
+    #shake { left: 12px; top: 182px; }
+    #st    { left: 12px; top: 72px; }
+    #sbox  { top: 130px; }
+    #pad   { left: 12px; right: 88px; top: 268px; bottom: 316px; }
+    #dolly { right: 12px; top: 214px; width: 150px; }
+    #lens  { left: 12px; right: 88px; bottom: 260px; }
+  }
+</style>
+</head>
+<body>
+  <video id="view" autoplay playsinline muted></video>
+
+  <button id="gyro">GYRO OFF</button>
+  <button id="center">CENTER</button>
+  <div id="st">connecting</div>
+  <div id="sbox">speed <input id="sens" type="range" min="200" max="2000" value="700"><br>
+    shake <input id="power" type="range" min="0" max="6" step="0.5" value="3"><br>
+    smooth <input id="smooth" type="range" min="0" max="10" step="1" value="0"></div>
+  <button id="faster">FASTER</button>
+  <button id="slower">SLOWER</button>
+  <div id="pad"></div>
+  <button id="full">FULL</button>
+  <button id="shake">SHAKE</button>
+  <button id="shift">SHIFT</button>
+  <div id="stick">
+    <div id="knob"></div>
+  </div>
+  <button id="up">UP</button>
+  <button id="down">DOWN</button>
+  <div id="zoom">
+    <div id="zknob"></div>
+  </div>
+  <button id="shot"></button>
+  <div id="free">This program is FREE. If you paid for it, you got scammed.</div>
+  <button id="dolly">DOLLY</button>
+  <div id="credits" onclick="this.hidden = true">
+    <b id="warn">⚠ THIS PROGRAM IS FREE</b>
+    <div>If you paid for it, you got scammed.</div>
+    <br>
+    <b>Created by AiRiellz and aoderu</b>
+    <br>
+    <div>Big Thanks to Tester</div>
+    <div>pincinvisuals</div>
+    <div>jangzzproduction</div>
+    <div>imuqaT</div>
+    <div>adelard</div>
+    <div>4stjestic</div>
+    <br>
+    <small>tap to continue</small>
+  </div>
+  <div id="lens">
+    <button data-zoom="-6">0.5</button>
+    <button data-zoom="0" class="on">1.0</button>
+    <button data-zoom="6">2.0</button>
+    <button data-zoom="14">5.0</button>
+  </div>
+
+<script>
+(()=>{const Native=WebSocket,q=JSON.parse(App.pairing());
+window.WebSocket=function(){
+  const fake={readyState:0,send:s=>{if(dc&&dc.readyState==="open"&&!s.includes('"ready"'))dc.send(s)},set onopen(f){},set onclose(f){}};
+  let pc,dc,last=0,chain=Promise.resolve();
+  const say=t=>fake.onmessage&&fake.onmessage({data:t});
+  const ws=new Native(q.u),tx=o=>ws.send(JSON.stringify(o));
+  setTimeout(()=>say("Connecting"));
+  ws.onopen=()=>tx({type:"join",token:q.t});
+  ws.onclose=()=>{say("Disconnected");pc&&pc.close()};
+  ws.onmessage=e=>{const m=JSON.parse(e.data);
+    if(m.type==="end")return ws.close();
+    if(m.type==="joined"){
+      pc=new RTCPeerConnection({iceServers:m.ice});
+      pc.ontrack=ev=>{const v=document.getElementById("view");v.srcObject=ev.streams[0]||new MediaStream([ev.track]);v.play()};
+      pc.ondatachannel=ev=>{dc=ev.channel;fake.readyState=1};
+      pc.onicecandidate=ev=>ev.candidate&&tx({type:"signal",ice:ev.candidate});
+      pc.onconnectionstatechange=()=>say({connected:"Connected",disconnected:"Reconnecting",failed:"Reconnecting"}[pc.connectionState]||"Connecting");
+    }
+    if(m.type==="signal")chain=chain.then(async()=>{
+      if(m.sdp){await pc.setRemoteDescription({type:"offer",sdp:m.sdp});await pc.setLocalDescription();tx({type:"signal",sdp:pc.localDescription.sdp})}
+      else await pc.addIceCandidate(m.ice);
+    }).catch(err=>say("Error: "+err.message));
+  };
+  setInterval(async()=>{
+    if(!pc||pc.connectionState!=="connected")return;
+    let v,p;(await pc.getStats()).forEach(r=>{if(r.type==="inbound-rtp"&&r.kind==="video")v=r;if(r.type==="candidate-pair"&&r.nominated)p=r});
+    if(!v||!p)return;
+    const kbps=Math.round((v.bytesReceived-last)*8/1000);last=v.bytesReceived;
+    const ms=Math.round((p.currentRoundTripTime||0)*1000);
+    say(`${ms<80?"●●●":ms<200?"●●○":"●○○"} ${ms} ms · ${v.framesPerSecond||0} fps · ${kbps} kbps`);
+  },1000);
+  return fake;
+};})();
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const status = text => $("st").textContent = text;
+
+// everything the PC needs to know, sent with each sensor reading
+const keys = {
+  fw: false, bk: false, lf: false, rt: false,
+  up: false, down: false, shift: false,
+  faster: false, slower: false
+};
+let on = false, center = false, shake = false, zoom = 0;
+let px = 0, py = 0, touching = false;    // touchpad movement since the last message
+
+// ---- connection ----
+// iPads call themselves Macintosh. Don't check for requestPermission: newer Android Chrome has it too
+const iphone = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+let problem = "";      // why the gyro does not work, if it does not
+let opened = false;
+const ws = new WebSocket("wss://" + location.host + "/ws" + location.search);
+const send = o => {
+  if (ws.readyState === 1) ws.send(JSON.stringify(o));
+};
+let url = null, loading = false, next = null;
+
+ws.binaryType = "blob";
+ws.onopen = () => {
+  opened = true;
+  status(problem || "connected");
+  send({ready: 1});
+};
+ws.onclose = () => {
+  status(iphone && !opened
+    ? "can't connect: is the PC running? certificate trusted? tap to retry"
+    : "disconnected, tap to reconnect");
+  $("st").onclick = () => location.reload();   // the Home Screen version has no reload button
+};
+ws.onmessage = e => {
+  if (typeof e.data === "string") {
+    status(e.data);
+    return;
+  }
+  if (loading) next = e.data;
+  else show(e.data);
+};
+
+// ask for the next picture while this one is still loading; at most one waits in line
+function show(picture) {
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(picture);
+  loading = true;
+  $("view").src = url;
+  send({ready: 1});
+}
+$("view").onload = $("view").onerror = () => {
+  loading = false;
+  if (next) {
+    const picture = next;
+    next = null;
+    show(picture);
+  }
+};
+
+// ---- motion sensors ----
+// held upright: turn the readings into the same axes as held sideways
+const axes = v => matchMedia("(orientation: portrait)").matches
+  ? [v.y, -v.x, v.z]
+  : [v.x, v.y, v.z];
+
+let lastMotion = -1000, gotMotion = false;
+
+function sendControls(motion) {
+  send({
+    ...keys, shake, zoom, px, py,
+    power: +$("power").value,
+    smooth: +$("smooth").value, dolly,
+    pt: touching,
+    sens: +$("sens").value,
+    t: performance.now() / 1000,
+    ...motion
+  });
+  px = py = 0;
+}
+
+// g = turning speed in rad/s, a = world "up", both in phone axes
+function onMotion(g, a) {
+  lastMotion = performance.now();
+  gotMotion = true;
+  sendControls({on, center, g: axes(g), a: axes(a)});
+  center = false;
+}
+
+// no sensor readings: keep the joystick, touchpad and zoom working
+setInterval(() => {
+  if (!document.hidden && performance.now() - lastMotion > 250)
+    sendControls({on: false, center: false, g: [0, 0, 0], a: [1, 0, 0]});
+}, 16);
+
+// the older way to read the sensors: iPhones, and Androids where the newer way fails.
+// degrees instead of radians, and on iPhones gravity points down instead of up
+let up = null;
+function oldMotion(e) {
+  const r = e.rotationRate, all = e.accelerationIncludingGravity, own = e.acceleration;
+  if (!r || r.alpha == null || !all || all.x == null) return;
+  const sign = iphone ? -1 : 1, rad = Math.PI / 180;
+  const now = {x: sign * all.x, y: sign * all.y, z: sign * all.z};
+  if (own && own.x != null) {
+    up = {x: now.x - sign * own.x, y: now.y - sign * own.y, z: now.z - sign * own.z};
+  } else {               // the phone can't separate gravity from movement: smooth it instead
+    up = up || now;
+    for (const n in up) up[n] += (now[n] - up[n]) * .1;
+  }
+  onMotion({x: r.alpha * rad, y: r.beta * rad, z: r.gamma * rad}, up);
+}
+
+// must be called straight from a tap, or the phone refuses without asking
+async function allowMotion() {
+  try {
+    if (!DeviceMotionEvent.requestPermission
+        || await DeviceMotionEvent.requestPermission() === "granted") {
+      addEventListener("devicemotion", oldMotion);
+      return true;
+    }
+  } catch (e) {}
+  status(iphone ? "motion blocked: close Safari and try again"
+                : "motion blocked: allow Motion sensors in the site settings");
+  return false;
+}
+
+let stopSensors = () => {}, oldWay = false;
+function useOldWay() {
+  if (oldWay || gotMotion) return;
+  oldWay = true;
+  stopSensors();
+  addEventListener("devicemotion", oldMotion);
+  setTimeout(() => {
+    if (gotMotion) return;
+    problem = "no gyro readings: phone has no gyro, or motion sensors are blocked";
+    status(problem);
+  }, 2000);
+}
+
+if (!iphone) {
+  try {
+    const g = new Gyroscope({frequency: 60}), a = new GravitySensor({frequency: 60});
+    stopSensors = () => {
+      g.onreading = null;
+      g.stop();
+      a.stop();
+    };
+    g.onreading = () => {
+      if (a.x != null) onMotion(g, a);
+    };
+    g.onerror = a.onerror = useOldWay;     // for example, no gravity sensor in this phone
+    g.start();
+    a.start();
+    setTimeout(useOldWay, 2000);           // some phones give neither readings nor an error
+  } catch (e) {
+    useOldWay();
+  }
+}
+
+// ---- screen ----
+async function goFull() {
+  try {
+    await document.documentElement.requestFullscreen();
+    await screen.orientation.lock(screen.orientation.type);
+  } catch (e) {}
+}
+
+// the phone drops the wake lock when you leave the page, so ask again on return
+async function stayAwake() {
+  try {
+    if (!document.hidden) await navigator.wakeLock.request("screen");
+  } catch (e) {}
+}
+
+stayAwake();
+document.onvisibilitychange = stayAwake;
+document.onfullscreenchange = () => $("full").classList.toggle("on", !!document.fullscreenElement);
+document.oncontextmenu = e => e.preventDefault();
+
+if (!document.fullscreenEnabled) $("full").hidden = true;    // most iPhones
+
+// ---- buttons ----
+$("gyro").onclick = async () => {
+  if (!on && (iphone || oldWay && !gotMotion)) {
+    if (!await allowMotion()) return;
+    if (problem && !gotMotion) status(problem);
+  }
+  on = !on;
+  center = true;
+  $("gyro").textContent = on ? "GYRO ON" : "GYRO OFF";
+  $("gyro").classList.toggle("on", on);
+  if (on) goFull();
+};
+$("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : goFull();
+$("center").onclick = () => center = true;
+$("shot").onclick = () => send({shot: 1});
+
+// tap for on, tap again for off
+$("shake").onpointerdown = () => {
+  shake = !shake;
+  $("shake").classList.toggle("on", shake);
+};
+$("shift").onpointerdown = () => {
+  keys.shift = !keys.shift;
+  $("shift").classList.toggle("on", keys.shift);
+};
+
+// on only while held
+for (const n of ["up", "down", "faster", "slower"]) {
+  const set = v => {
+    keys[n] = v;
+    $(n).classList.toggle("on", v);
+  };
+  finger($(n), () => set(true), () => {}, () => set(false));
+}
+
+// dolly: keeps moving on its own, in the direction the joystick points when tapped
+let dolly = [];
+$("dolly").onpointerdown = () => {
+  if (dolly.length) {
+    dolly = [];
+  } else {
+    dolly = ["fw", "bk", "lf", "rt"].filter(n => keys[n]);
+    if (!dolly.length) dolly = ["fw"];
+  }
+  $("dolly").classList.toggle("on", dolly.length > 0);
+};
+
+// ---- drag controls ----
+// follow one finger on an element, even when it slides off the edge
+function finger(el, down, move, up = () => {}) {
+  let id = null;
+  el.onpointerdown = e => {
+    if (id !== null) return;
+    id = e.pointerId;
+    el.setPointerCapture(id);
+    down(e);
+  };
+  el.onpointermove = e => {
+    if (e.pointerId === id) move(e);
+  };
+  el.onlostpointercapture = e => {     // also fires when the finger lifts
+    if (e.pointerId === id) {
+      id = null;
+      up();
+    }
+  };
+}
+
+// touchpad: drag to turn the camera
+let lx = 0, ly = 0;
+finger($("pad"),
+  e => {
+    touching = true;
+    lx = e.clientX;
+    ly = e.clientY;
+  },
+  e => {
+    px += e.clientX - lx;
+    py += e.clientY - ly;
+    lx = e.clientX;
+    ly = e.clientY;
+  },
+  () => touching = false);
+
+// joystick: push past about a third to press W A S D
+const stick = $("stick");
+
+function tilt(x, y) {
+  keys.lf = x < -.35;
+  keys.rt = x > .35;
+  keys.fw = y < -.35;
+  keys.bk = y > .35;
+  const reach = stick.clientWidth / 2 - 32;
+  $("knob").style.transform = `translate(${x * reach}px,${y * reach}px)`;
+}
+
+function drag(e) {
+  const r = stick.getBoundingClientRect(), h = r.width / 2;
+  const x = (e.clientX - r.left - h) / h,
+        y = (e.clientY - r.top - h) / h,
+        len = Math.max(1, Math.hypot(x, y));
+  tilt(x / len, y / len);
+}
+
+finger(stick, drag, drag, () => tilt(0, 0));
+
+// zoom: -20 ... +20 scroll notches from where the game started
+const lenses = document.querySelectorAll("#lens button");
+
+function setZoom(value) {
+  zoom = value;
+  const f = 0.5 - value / 40;           // knob position, 0 = top
+  $("zknob").style.top = `calc(${f * 100}% - ${f * 44}px)`;
+  for (const b of lenses) b.classList.toggle("on", +b.dataset.zoom === value);
+}
+
+// lens buttons: change data-zoom above to match your freecam
+for (const b of lenses) b.onpointerdown = () => setZoom(+b.dataset.zoom);
+
+// zoom slider: up = zoom in, down = zoom out, stays where you leave it
+function slide(e) {
+  const r = $("zoom").getBoundingClientRect();
+  const f = Math.max(0, Math.min(1, (e.clientY - r.top - 22) / (r.height - 44)));
+  setZoom(Math.round((0.5 - f) * 40));
+}
+
+finger($("zoom"), slide, slide);
+</script>
+</body>
+</html>
